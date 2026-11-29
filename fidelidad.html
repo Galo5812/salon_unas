@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi tarjeta de fidelidad · Nombre del Salón</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<main>
+  <section class="phead"><div class="wrap">
+    <h1>Mi tarjeta de fidelidad</h1>
+    <p class="lead">10 sellos = <span id="rewardTop">un servicio de regalo</span>. Al registrarte recibes 2 de bienvenida.</p>
+  </div></section>
+  <section class="band">
+    <div class="wrap loy">
+      <div class="lcard" id="card" aria-live="polite"></div>
+      <div id="side"></div>
+    </div>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/common.js"></script>
+<script>
+{
+  const { $, esc, fmtDate, qs, layout, backend, fn } = App;
+  const KEY = "salon_card_token";
+  const STAMP = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C16 2 18 7 18 12V20Q18 22 16 22H8Q6 22 6 20V12C6 7 8 2 12 2Z" fill="#D9A4B2"/><path d="M6 14H18" stroke="#C6A15B" stroke-width="2"/></svg>`;
+  const KIND = { bienvenida: "Sellos de bienvenida", visita: "Visita", canje: "Recompensa canjeada", ajuste: "Corrección del salón" };
+  const store = { get() { try { return localStorage.getItem(KEY); } catch (_) { return null; } },
+    set(v) { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (_) {} } };
+  let st, qrTimer;
+
+  function cardHTML({ name, stamps, reward, preview }) {
+    const left = Math.max(0, 10 - stamps);
+    return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h3>${esc(st.nombre)}</h3><span style="font-size:13px;opacity:.85">${preview ? "Vista de ejemplo" : "Tarjeta digital"}</span></div>
+      <div style="font-size:15px;opacity:.9;margin-top:4px">${esc(name)} · ${stamps} de 10 sellos</div>
+      <div class="stamps">${Array.from({ length: 10 }, (_, i) => `<div class="st ${i < stamps ? "on" : ""}" aria-label="${i < stamps ? "Sello obtenido" : "Pendiente"}">${i < stamps ? STAMP : i === 9 ? "Regalo" : ""}</div>`).join("")}</div>
+      <div class="bar2" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="${stamps}"><i style="width:${stamps * 10}%"></i></div>
+      <div style="font-size:14px;margin-top:10px;opacity:.92">${left ? `Te ${left === 1 ? "falta 1 visita" : `faltan ${left} visitas`} para: ${esc(reward)}` : `¡Tienes disponible: ${esc(reward)}! Pídela en tu próxima visita.`}</div>`;
+  }
+
+  function noCard(msg) {
+    $("#card").innerHTML = cardHTML({ name: "Tu nombre", stamps: 2, reward: st.recompensa, preview: true });
+    $("#side").innerHTML = `<h2>¿Cómo funciona?</h2>
+      ${msg ? `<p class="err" style="margin-bottom:14px">${esc(msg)}</p>` : ""}
+      <ol class="rules"><li>Tu tarjeta se crea con tu primera reservación y queda ligada a tu teléfono.</li>
+      <li>Recibes 2 sellos de bienvenida y 1 por cada visita completada y pagada.</li>
+      <li>Solo el salón puede agregar sellos: muestra tu código QR al pagar.</li>
+      <li>Con 10 sellos obtienes ${esc(st.recompensa)}. Al canjearla empieza una tarjeta nueva.</li></ol>
+      <p>Para ver tu tarjeta, abre el <b>enlace personal</b> que te envía el salón. Así nadie más puede ver tus datos.</p>
+      <a class="btn" href="${esc(st.whatsapp ?"https://wa.me/" + st.whatsapp + "?text=" + encodeURIComponent("¡Hola! ¿Me pueden enviar el enlace de mi tarjeta de fidelidad?") : "contacto.html")}">Pedir mi enlace</a>`;
+  }
+
+  function drawQR(text) {
+    const box = $("#qrBox"); if (!box) return;
+    box.innerHTML = "";
+    if (window.QRCode) new QRCode(box, { text, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+    else box.textContent = "No se pudo generar el código.";
+  }
+
+  async function load(token) {
+    $("#card").innerHTML = `<p style="margin:0">Cargando tu tarjeta…</p>`;
+    try {
+      const c = await fn("loyalty-card", { method: "GET", query: { t: token } });
+      store.set(token);
+      if (qs("c")) history.replaceState(null, "", "fidelidad.html"); // el enlace no queda visible en la barra
+      $("#card").innerHTML = cardHTML({ name: c.first_name, stamps: c.stamps, reward: c.reward }) +
+        `<div class="qr"><div id="qrBox"></div><div style="font-size:13px">Muestra este código al pagar para recibir tu sello.<br>Se renueva solo cada 3 minutos.</div></div>`;
+      drawQR(c.qr);
+      const hist = [...c.events.map((e) => ({ t: e.created_at, l: (KIND[e.kind] || e.kind) + (e.delta > 0 ? ` (+${e.delta})` : e.delta < 0 ? ` (${e.delta})` : "") }))];
+      $("#side").innerHTML = `<h2>Hola, ${esc(c.first_name)}</h2>
+        <p class="lead">Llevas ${c.stamps} de 10 sellos${c.cycle > 1 ? ` en tu tarjeta número ${c.cycle}` : ""}.</p>
+        <h3 style="margin-top:24px">Movimientos</h3>
+        <ul class="hist">${hist.map((h) => `<li><span>${esc(h.l)}</span><span>${esc(fmtDate(h.t, { day: "numeric", month: "short", year: "numeric" }))}</span></li>`).join("") || "<li>Sin movimientos</li>"}</ul>
+        ${c.visits.length ? `<h3 style="margin-top:24px">Tus últimas visitas</h3><ul class="hist">${c.visits.map((v) => `<li><span>${esc(v.service)}</span><span>${esc(fmtDate(v.date, { day: "numeric", month: "short" }))}</span></li>`).join("")}</ul>` : ""}
+        <p class="small" style="margin-top:14px">Actualizada: ${c.updated_at ? esc(fmtDate(c.updated_at, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })) : "—"}</p>
+        <button class="btn ghost sm" type="button" id="forget">Olvidar esta tarjeta en este teléfono</button>`;
+      $("#forget").onclick = () => { store.set(null); clearInterval(qrTimer); noCard(); };
+      clearInterval(qrTimer);
+      qrTimer = setInterval(async () => {
+        if (document.hidden) return;
+        try { const n = await fn("loyalty-card", { method: "GET", query: { t: token } }); drawQR(n.qr);
+          if (n.stamps !== c.stamps) load(token); } catch (_) {}
+      }, 150000);
+    } catch (e) {
+      if (e.status === 404 || e.status === 400) store.set(null);
+      noCard(e.message);
+    }
+  }
+
+  (async () => {
+    ({ st } = await layout());
+    $("#rewardTop").textContent = st.recompensa;
+    const token = qs("c") || store.get();
+    if (backend && token) load(token);
+    else noCard(backend ? "" : "");
+  })();
+}
+</script>
+</body>
+</html>

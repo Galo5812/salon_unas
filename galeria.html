@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galería de diseños · Nombre del Salón</title>
+<meta name="description" content="Diseños de uñas: manicura, pedicura, gel, acrílico, nail art y temporada.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<main>
+  <section class="phead"><div class="wrap">
+    <h1>Galería de diseños</h1>
+    <p class="lead">Filtra por estilo y pide uno parecido con un toque.</p>
+  </div></section>
+  <section class="band">
+    <div class="wrap">
+      <div class="tabs" role="group" aria-label="Filtrar galería" id="galTabs"></div>
+      <div class="gal" id="galGrid"></div>
+      <p class="note" id="galNote"></p>
+    </div>
+  </section>
+  <section class="band pinkband" id="ig">
+    <div class="wrap">
+      <div class="cta-band" style="margin-bottom:20px">
+        <h2 style="margin:0">En Instagram</h2>
+        <a class="btn ghost" id="igBtn" href="#">Seguir en Instagram</a>
+      </div>
+      <div class="gal" id="igGrid"></div>
+    </div>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/common.js"></script>
+<script>
+{
+  const { $, esc, data, pic, layout, backend, fn, L } = App;
+  const F = { todos: "Todos", manicura: "Manicura", pedicura: "Pedicura", gel: "Gel", acrilico: "Acrílico", nailart: "Nail art", temporada: "Temporada" };
+  let filt = "todos", items = [];
+  const like = (n) => "reservar.html?d=" + encodeURIComponent(n);
+  function render() {
+    $("#galTabs").innerHTML = Object.entries(F).map(([k, v]) => `<button class="chip" type="button" data-f="${k}" aria-pressed="${k === filt}">${v}</button>`).join("");
+    const list = items.filter((g) => filt === "todos" || g.f === filt);
+    $("#galGrid").innerHTML = list.length ? list.map((g) => `<figure class="g"><div class="sw">${pic(g, 1)}${g.before ? `<span class="ba">Antes y después</span>` : ""}</div>
+      <figcaption class="t"><b>${esc(g.n || "Diseño")}</b>${g.before ? `<a class="lnk" href="${esc(g.before)}" target="_blank" rel="noopener">Ver el antes</a>` : ""}<a class="lnk" href="${like(g.n || "de la galería")}">Quiero uno similar</a></figcaption></figure>`).join("")
+      : `<div class="empty" style="grid-column:1/-1">Aún no hay diseños en esta categoría.</div>`;
+  }
+  $("#galTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (b) { filt = b.dataset.f; render(); } });
+  (async () => {
+    const { ig } = await layout();
+    $("#igBtn").href = ig;
+    items = await data.gallery();
+    $("#galNote").textContent = items === L.galeria ? "Ilustraciones de muestra: se reemplazan al subir fotos reales desde el panel." : "";
+    render();
+    // Publicaciones de Instagram vía API oficial (si la cuenta está conectada). La galería propia no depende de esto.
+    let feed = [];
+    if (backend) { try { feed = (await fn("instagram-feed", { method: "GET" })).items || []; } catch (e) { console.warn(e); } }
+    if (!feed.length) { $("#igGrid").innerHTML = `<div class="empty" style="grid-column:1/-1">Mira nuestros trabajos más recientes directamente en Instagram.</div>`; return; }
+    $("#igGrid").innerHTML = feed.slice(0, 12).map((m) => {
+      const src = m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url;
+      return `<figure class="g"><a class="sw" href="${esc(m.permalink)}" target="_blank" rel="noopener">${src ? `<img src="${esc(src)}" alt="${esc((m.caption || "Publicación de Instagram").slice(0, 80))}" loading="lazy">` : ""}</a>
+        <figcaption class="t"><a class="lnk" href="${like("de Instagram")}">Quiero uno similar</a></figcaption></figure>`;
+    }).join("");
+  })();
+}
+</script>
+</body>
+</html>

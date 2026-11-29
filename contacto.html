@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ubicación y horarios · Nombre del Salón</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<main>
+  <section class="phead"><div class="wrap">
+    <h1>Ubicación y horarios</h1>
+    <p class="lead" id="addr"></p>
+  </div></section>
+  <section class="band">
+    <div class="wrap book">
+      <div>
+        <div class="ctas" style="margin-top:0"><a class="btn" id="mapBtn" href="#" target="_blank" rel="noopener">Cómo llegar</a><a class="btn ghost" id="waBtn" href="#">Escríbenos por WhatsApp</a></div>
+        <div class="social"><a id="igBtn" href="#"></a></div>
+        <p class="small" id="waTxt"></p>
+        <h2 style="margin-top:28px">Políticas de reservación</h2>
+        <p id="policy" class="lead"></p>
+      </div>
+      <div class="card"><h3>Horario</h3><table class="hours" id="hours"></table></div>
+    </div>
+  </section>
+  <section class="band pinkband" id="privacidad">
+    <div class="wrap">
+      <h2>Aviso de privacidad</h2>
+      <p><span data-name></span> usa tu nombre, teléfono, servicios recibidos y fotos de referencia únicamente para agendar y atender tus citas, administrar tu tarjeta de fidelidad y, solo si lo autorizas, enviarte recordatorios por WhatsApp.</p>
+      <p>No vendemos ni compartimos tus datos. Puedes pedir en cualquier momento que los corrijamos, eliminemos o que dejemos de enviarte mensajes escribiéndonos por WhatsApp o en el salón.</p>
+      <p class="small">Texto base: la propietaria debe revisarlo y completarlo con su nombre o razón social y domicilio, conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.</p>
+    </div>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/common.js"></script>
+<script>
+{
+  const { $, $$, esc, DAYS, data, layout, IG_ICON } = App;
+  (async () => {
+    const { st, wa, ig } = await layout();
+    $$("[data-name]").forEach((e) => (e.textContent = st.nombre));
+    $("#addr").textContent = st.direccion;
+    $("#mapBtn").href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(st.mapsQuery || st.direccion);
+    $("#waBtn").href = wa("¡Hola! Tengo una pregunta.");
+    if (st.whatsapp) { $("#waBtn").target = "_blank"; $("#waBtn").rel = "noopener"; }
+    $("#waTxt").textContent = st.whatsapp ? "WhatsApp: +" + st.whatsapp : "WhatsApp: número pendiente de configurar.";
+    $("#igBtn").innerHTML = IG_ICON + (st.instagram ? "@" + esc(st.instagram) : "Instagram");
+    $("#igBtn").href = ig;
+    $("#policy").textContent = st.politica || "";
+    const h = await data.hours(), today = new Date().getDay();
+    $("#hours").innerHTML = [1, 2, 3, 4, 5, 6, 0].map((d) => `<tr class="${d === today ? "today" : ""}"><td>${DAYS[d]}${d === today ? " · hoy" : ""}</td><td>${h[d] ? h[d][0] + " – " + h[d][1] : "Cerrado"}</td></tr>`).join("");
+  })();
+}
+</script>
+</body>
+</html>

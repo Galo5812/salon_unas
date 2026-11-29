@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agenda tu cita · Nombre del Salón</title>
+<meta name="description" content="Reserva tu cita de uñas en línea: elige servicio, complementos y un horario disponible.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<main>
+  <section class="phead"><div class="wrap">
+    <h1>Agenda tu cita</h1>
+    <p class="lead" id="modeTxt">Elige tu servicio, la fecha y un horario disponible.</p>
+  </div></section>
+  <section class="band">
+    <div class="wrap book">
+      <form id="bk" novalidate>
+        <div><label for="fSvc">1. Servicio</label><select id="fSvc" required></select></div>
+        <div id="qtyWrap" hidden><label for="fQty">¿Cuántas uñas con diseño?</label><input id="fQty" type="number" min="1" max="10" value="2" inputmode="numeric"></div>
+        <div><span class="lbl">Complementos opcionales</span><div class="adds" id="fAdds"></div></div>
+        <div><label for="fDate">2. Fecha</label><input id="fDate" type="date" required></div>
+        <div><span class="lbl" id="slotLbl">Horario</span><div class="slots" id="slots" role="group" aria-labelledby="slotLbl"></div>
+          <p class="err" id="slotMsg" aria-live="polite"></p></div>
+        <div class="row2">
+          <div><label for="fName">3. Tu nombre</label><input id="fName" autocomplete="name" maxlength="80" required></div>
+          <div><label for="fPhone">Teléfono (10 dígitos)</label><input id="fPhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="14" required></div>
+        </div>
+        <div><label for="fStyle">Preferencia de diseño</label>
+          <select id="fStyle"><option>Sin preferencia</option><option>Sencillo y natural</option><option>Elegante</option><option>Creativo / nail art</option><option>De temporada</option><option>Para evento especial</option></select></div>
+        <div><label for="fNotes">Comentarios</label><textarea id="fNotes" maxlength="500" placeholder="Largo, forma, color, si traes uñas puestas..."></textarea></div>
+        <div><label for="fPhoto">Foto de referencia (opcional)</label><input id="fPhoto" type="file" accept="image/*"><p class="small" id="photoMsg" style="margin:6px 0 0"></p></div>
+        <label class="check"><input type="checkbox" id="fConsent"> Acepto recibir por WhatsApp recordatorios de mi cita y de mantenimiento. Puedo cancelarlos cuando quiera.</label>
+        <input type="text" id="fWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+        <p class="small" id="policy"></p>
+        <p class="err" id="formErr" aria-live="polite"></p>
+        <button class="btn" type="submit" id="sendBtn">Confirmar reservación</button>
+      </form>
+      <aside>
+        <div class="sum" aria-live="polite">
+          <h3>Tu resumen</h3>
+          <dl>
+            <dt>Servicio</dt><dd id="sSvc">—</dd>
+            <dt>Complementos</dt><dd id="sAdd">Ninguno</dd>
+            <dt>Duración aprox.</dt><dd id="sDur">—</dd>
+            <dt>Fecha</dt><dd id="sDate">—</dd>
+          </dl>
+          <div class="small">Precio estimado</div>
+          <div class="total" id="sTot">$0</div>
+          <p class="small" style="margin-top:10px">El precio final puede variar según el largo y la complejidad del diseño.</p>
+        </div>
+        <div class="done" id="done" aria-live="polite" style="margin-top:18px"></div>
+      </aside>
+    </div>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="assets/config.js"></script>
+<script src="assets/common.js"></script>
+<script>
+{
+  const { $, $$, esc, money, fmtDur, pad, DAYS, isoLocal, fmtDate, qs, data, layout, backend, fn, SB } = App;
+  let svc = [], adds = [], hours = [], st = {}, wa = () => "#", chosen = "", reqId = 0;
+  const f = { svc: $("#fSvc"), qty: $("#fQty"), date: $("#fDate"), name: $("#fName"), phone: $("#fPhone"),
+    style: $("#fStyle"), notes: $("#fNotes"), photo: $("#fPhoto"), consent: $("#fConsent"), web: $("#fWeb") };
+  const toMin = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const toT = (m) => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
+
+  function calc() {
+    const s = svc.find((x) => x.id === f.svc.value);
+    const a = $$("#fAdds input:checked").map((i) => adds.find((x) => String(x.id) === i.value)).filter(Boolean);
+    const q = s && s.porUna ? Math.min(10, Math.max(1, parseInt(f.qty.value) || 1)) : 1;
+    return { s, a, q, price: s ? s.p * q + a.reduce((t, x) => t + x.p, 0) : 0, dur: s ? s.min * q + a.reduce((t, x) => t + x.min, 0) : 0 };
+  }
+  function summary() {
+    const { s, a, q, price, dur } = calc();
+    $("#qtyWrap").hidden = !(s && s.porUna);
+    $("#sSvc").textContent = s ? s.n + (s.porUna ? " × " + q : "") : "—";
+    $("#sAdd").textContent = a.length ? a.map((x) => x.n).join(", ") : "Ninguno";
+    $("#sDur").textContent = s ? fmtDur(dur) : "—";
+    $("#sDate").textContent = f.date.value ? fmtDate(f.date.value) + (chosen ? " · " + chosen : "") : "—";
+    $("#sTot").textContent = (s && s.desde ? "desde " : "") + money(price);
+  }
+  function drawSlots(list, msg) {
+    $("#slots").innerHTML = list.map((t) => `<button type="button" data-t="${t}" aria-pressed="${t === chosen}">${t}</button>`).join("");
+    $("#slotMsg").textContent = msg || "";
+  }
+  function localSlots() {
+    const { dur } = calc(), v = f.date.value;
+    const h = hours[new Date(v + "T12:00:00").getDay()];
+    if (!h) return drawSlots([], "Ese día el salón está cerrado. Elige otra fecha.");
+    const nowM = v === isoLocal() ? new Date().getHours() * 60 + new Date().getMinutes() + 60 : -1;
+    const out = [];
+    for (let m = toMin(h[0]); m + Math.max(dur, 30) <= toMin(h[1]); m += st.paso || 30) if (m >= nowM) out.push(toT(m));
+    drawSlots(out, out.length ? "Horario preferido: el salón lo confirma por WhatsApp." : "Ya no hay horarios ese día.");
+  }
+  async function loadSlots() {
+    const { s, a, q } = calc();
+    if (!s || !f.date.value) { chosen = ""; drawSlots([], s ? "Elige una fecha." : "Elige primero un servicio."); summary(); return; }
+    if (!backend) { if (!$("#slots").querySelector(`[data-t="${chosen}"]`)) chosen = ""; localSlots(); summary(); return; }
+    const my = ++reqId;
+    $("#slots").innerHTML = ""; $("#slotMsg").textContent = "Consultando horarios disponibles…";
+    try {
+      const r = await fn("availability", { body: { service_id: s.id, addon_ids: a.map((x) => x.id), nail_count: q, date: f.date.value } });
+      if (my !== reqId) return;
+      if (!r.slots.includes(chosen)) chosen = "";
+      drawSlots(r.slots, r.closed ? "Ese día el salón está cerrado. Elige otra fecha." : r.outOfRange ? "Esa fecha está fuera del periodo de reservas."
+        : !r.slots.length ? "No quedan horarios libres ese día para este servicio. Prueba otra fecha." : r.googleOk ? "" : "Horarios sujetos a confirmación del salón.");
+    } catch (e) { if (my === reqId) drawSlots([], e.message); }
+    summary();
+  }
+  let tmr; const later = () => { clearTimeout(tmr); tmr = setTimeout(loadSlots, 250); };
+
+  $("#slots").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (!b) return; chosen = b.dataset.t; $$("#slots button").forEach((x) => x.setAttribute("aria-pressed", x === b)); summary(); });
+  f.svc.addEventListener("change", () => { summary(); later(); });
+  f.qty.addEventListener("input", () => { summary(); later(); });
+  f.date.addEventListener("change", () => { chosen = ""; summary(); later(); });
+  $("#fAdds").addEventListener("change", () => { summary(); later(); });
+  f.photo.addEventListener("change", () => {
+    const file = f.photo.files[0];
+    if (file && file.size > 8 * 1024 * 1024) { f.photo.value = ""; $("#photoMsg").textContent = "La foto pesa más de 8 MB. Elige otra más ligera."; return; }
+    $("#photoMsg").textContent = file ? (backend ? "Foto lista: se enviará con tu reservación." : "Foto lista: envíala en el chat de WhatsApp.") : "";
+  });
+
+  function validate() {
+    const { s } = calc(), tel = f.phone.value.replace(/\D/g, "").slice(-10), miss = [];
+    if (!s) miss.push("servicio"); if (!f.date.value) miss.push("fecha"); if (!chosen) miss.push("horario");
+    if (f.name.value.trim().length < 2) miss.push("nombre"); if (tel.length !== 10) miss.push("teléfono de 10 dígitos");
+    $("#formErr").textContent = miss.length ? "Falta: " + miss.join(", ") + "." : "";
+    return miss.length ? null : tel;
+  }
+
+  function waMessage(tel) {
+    const { s, a, q, price, dur } = calc();
+    return [`¡Hola, ${st.nombre}! Quiero agendar una cita:`, "",
+      `• Servicio: ${s.n}${s.porUna ? " (" + q + " uñas)" : ""}`, `• Complementos: ${a.length ? a.map((x) => x.n).join(", ") : "ninguno"}`,
+      `• Fecha: ${fmtDate(f.date.value, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`,
+      `• Horario preferido: ${chosen} (≈ ${fmtDur(dur)})`, `• Precio estimado: ${s.desde ? "desde " : ""}${money(price)}`,
+      `• Diseño: ${f.style.value}`, f.notes.value.trim() && `• Comentarios: ${f.notes.value.trim()}`,
+      f.photo.files[0] && "• Te envío mi foto de referencia en este chat.", "",
+      `Nombre: ${f.name.value.trim()}`, `Teléfono: ${tel}`, `Recordatorios por WhatsApp: ${f.consent.checked ? "sí acepto" : "no"}`]
+      .filter((x) => x !== false && x !== undefined).join("\n");
+  }
+
+  $("#bk").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const tel = validate(); if (!tel) return;
+    const done = $("#done"), btn = $("#sendBtn");
+    if (!backend) {
+      const msg = waMessage(tel);
+      done.innerHTML = `<h3>Tu solicitud está lista</h3><p class="small">Envíala por WhatsApp. Tu cita queda confirmada cuando el salón te responda.</p><pre></pre>
+        <div class="ctas" style="margin:12px 0 0">${st.whatsapp ? `<a class="btn" href="${esc(wa(msg))}" target="_blank" rel="noopener">Enviar por WhatsApp</a>` : ""}<button class="btn ghost" type="button" id="copyBtn">Copiar mensaje</button></div>
+        ${st.whatsapp ? "" : `<p class="small">El número de WhatsApp del salón aún no está configurado: copia el mensaje y envíalo.</p>`}`;
+      done.querySelector("pre").textContent = msg;
+      $("#copyBtn").onclick = async () => { try { await navigator.clipboard.writeText(msg); App.toast("Mensaje copiado"); } catch (_) { App.toast("Selecciona el texto y cópialo"); } };
+      done.classList.add("on"); done.scrollIntoView({ block: "nearest" }); return;
+    }
+    const { s, a, q } = calc(), file = f.photo.files[0];
+    btn.disabled = true; btn.textContent = "Reservando…";
+    try {
+      const r = await fn("book", { body: { service_id: s.id, addon_ids: a.map((x) => x.id), nail_count: q, date: f.date.value, time: chosen,
+        name: f.name.value.trim(), phone: tel, design_pref: f.style.value, comments: f.notes.value.trim(), consent: f.consent.checked,
+        has_photo: !!file, website: f.web.value } });
+      let photoOk = true;
+      if (file && r.upload && SB) {
+        const up = await SB.storage.from("references").uploadToSignedUrl(r.upload.path, r.upload.token, file, { contentType: file.type });
+        photoOk = !up.error;
+      }
+      const conf = r.status === "confirmada";
+      done.innerHTML = `<h3>${conf ? "¡Tu cita está confirmada!" : "¡Recibimos tu reservación!"}</h3>
+        <p>${esc(r.service)} · <b>${esc(fmtDate(r.starts_at))}</b> a las <b>${esc(App.hhmmLocal(r.starts_at))}</b> (≈ ${fmtDur(r.duration)}).</p>
+        <p class="small">${conf ? "Te esperamos. Si necesitas cambiarla, escríbenos." : "El horario ya quedó apartado. El salón te confirmará en breve."}
+        ${file ? (photoOk ? " Tu foto de referencia se envió." : " No pudimos subir tu foto: envíala por WhatsApp.") : ""}</p>
+        ${st.whatsapp ? `<a class="btn ghost sm" href="${esc(wa(`¡Hola! Acabo de reservar ${r.service} el ${fmtDate(r.starts_at)} a las ${App.hhmmLocal(r.starts_at)}. A nombre de ${f.name.value.trim()}.`))}" target="_blank" rel="noopener">Escribir al salón</a>` : ""}`;
+      done.classList.add("on"); $("#bk").reset(); chosen = ""; summary(); drawSlots([], ""); done.scrollIntoView({ block: "nearest" });
+    } catch (err) {
+      $("#formErr").textContent = err.message;
+      if (err.status === 409) { chosen = ""; loadSlots(); }
+    } finally { btn.disabled = false; btn.textContent = "Confirmar reservación"; }
+  });
+
+  (async () => {
+    const l = await layout(); st = l.st; wa = l.wa;
+    [svc, adds, hours] = await Promise.all([data.services(), data.addons(), data.hours()]);
+    f.svc.innerHTML = `<option value="">Elige un servicio</option>` + [["basicos", "Básicos"], ["especial", "Especializados"]].map(([k, v]) =>
+      `<optgroup label="${v}">${svc.filter((s) => s.cat === k).map((s) => `<option value="${esc(s.id)}">${esc(s.n)} · ${esc(App.priceTxt(s))}</option>`).join("")}</optgroup>`).join("");
+    $("#fAdds").innerHTML = adds.map((x) => `<label><input type="checkbox" value="${esc(x.id)}">${esc(x.n)}<span class="p">+${money(x.p)}</span></label>`).join("");
+    f.date.min = isoLocal(); const mx = new Date(); mx.setDate(mx.getDate() + 60); f.date.max = isoLocal(mx);
+    $("#policy").textContent = st.politica || "";
+    $("#modeTxt").textContent = backend ? "Elige tu servicio, la fecha y un horario disponible en tiempo real." :
+      "Elige tu servicio y horario preferido; te enviamos la solicitud por WhatsApp.";
+    $("#sendBtn").textContent = backend ? "Confirmar reservación" : "Revisar y enviar por WhatsApp";
+    const pre = qs("s"), d = qs("d");
+    if (pre) { const m = svc.find((s) => s.key === pre || s.id === pre); if (m) f.svc.value = m.id; }
+    if (d) { f.notes.value = `Me gustó el diseño "${d}" de la galería.`; f.style.value = "Creativo / nail art"; }
+    summary(); loadSlots();
+  })();
+}
+</script>
+</body>
+</html>
