@@ -12,6 +12,34 @@ const isOwner = () => staff?.role === "owner";
 const siteBase = () => location.href.split("#")[0].replace(/admin\.html.*$/, "");
 const waTo = (phone, text) => `https://wa.me/52${phone}?text=${encodeURIComponent(text)}`;
 const fail = (e) => { console.error(e); toast(e?.message || "Ocurrió un error"); };
+
+/* ---------- Avisos a la clienta por WhatsApp (mensaje listo, se envía con un toque) ---------- */
+const salonName = () => $(".logo span")?.textContent || "el salón";
+function waMsg(kind, a, extra = {}) {
+  const n = (a.clients?.name || "").split(" ")[0];
+  const when = `${fmtDate(a.starts_at)} a las ${hhmmLocal(a.starts_at)}`;
+  const svc = svcName(a.service_id);
+  const t = {
+    confirmada: `¡Hola, ${n}! ✨ Tu cita en ${salonName()} está CONFIRMADA:\n• ${svc}\n• ${when}\n\nTe esperamos. Si necesitas cambiarla, avísanos por aquí con anticipación.`,
+    recordatorio: `¡Hola, ${n}! 💅 Te recordamos tu cita de mañana en ${salonName()}:\n• ${svc}\n• ${when}\n\n¿Nos confirmas tu asistencia?`,
+    cancelada: `Hola, ${n}. Tu cita en ${salonName()} del ${when} quedó cancelada. Si quieres agendar otro día: ${siteBase()}reservar.html`,
+    reprogramada: `¡Hola, ${n}! Tu cita en ${salonName()} quedó cambiada a:\n• ${svc}\n• ${when}\n\nCualquier duda, escríbenos por aquí.`,
+    gracias: `¡Gracias por tu visita, ${n}! 💕 Ya tienes ${extra.stamps ?? ""} de 10 sellos en tu tarjeta de fidelidad${extra.link ? `: ${extra.link}` : "."}`,
+  }[kind];
+  return waTo(a.clients?.phone, t);
+}
+/** Muestra un diálogo con el botón para avisar a la clienta (el navegador bloquea abrir WhatsApp sin un toque) */
+async function notify(kind, a, extra) {
+  const label = { confirmada: "confirmación", recordatorio: "recordatorio", cancelada: "cancelación", reprogramada: "cambio de horario", gracias: "agradecimiento" }[kind];
+  const d = $("#dlg");
+  $("#dlgTitle").textContent = "Avisar a la clienta";
+  $("#dlgBody").innerHTML = `<p>¿Le envías el mensaje de ${label} a <b>${esc(a.clients?.name || "")}</b>?</p>
+    <a class="btn" style="width:100%" target="_blank" rel="noopener" href="${esc(waMsg(kind, a, extra))}" id="waGo">Abrir WhatsApp con el mensaje</a>`;
+  $("#dlgErr").textContent = ""; $("#dlgOk").textContent = "Listo";
+  $("#waGo").onclick = () => setTimeout(() => d.open && d.close(), 300);
+  d.showModal();
+  await new Promise((r) => d.addEventListener("close", r, { once: true }));
+}
 const must = ({ data, error }) => { if (error) throw error; return data; };
 
 /* ---------- Diálogo reutilizable ---------- */
@@ -103,9 +131,10 @@ const svcName = (id) => svcAll.find((s) => s.id === id)?.name || "Servicio";
 async function resumen(v) {
   const today = isoLocal(), now = new Date().toISOString(), from90 = new Date(Date.now() - 90 * 86400e3).toISOString();
   const monthStart = `${today.slice(0, 7)}-01T00:00:00${TZ}`;
-  const [hoy, pend, cl, full, done, fut] = await Promise.all([
+  const [hoy, pend, man, cl, full, done, fut] = await Promise.all([
     SB.from("appointments").select("*, clients(name,phone)").gte("starts_at", dayStart(today)).lt("starts_at", dayStart(addDays(today, 1))).neq("status", "cancelada").order("starts_at").then(must),
     SB.from("appointments").select("*, clients(name,phone)").eq("status", "pendiente").gte("starts_at", now).order("starts_at").limit(20).then(must),
+    SB.from("appointments").select("*, clients(name,phone,consent_reminders)").in("status", ["pendiente", "confirmada"]).gte("starts_at", dayStart(addDays(today, 1))).lt("starts_at", dayStart(addDays(today, 2))).order("starts_at").then(must),
     SB.from("clients").select("id", { count: "exact", head: true }),
     SB.from("loyalty_cards").select("client_id, clients(name,phone)").eq("stamps", 10).then(must),
     SB.from("appointments").select("client_id,service_id,starts_at,price_final,price_estimate,paid, clients(name,phone,consent_reminders)").eq("status", "completada").gte("starts_at", from90).order("starts_at", { ascending: false }).then(must),
@@ -134,12 +163,15 @@ async function resumen(v) {
     <div class="panel"><h3>Hoy · ${esc(fmtDate(today))}</h3><div class="rows">${hoy.map((a) => `<div class="rw"><span class="tm">${hhmmLocal(a.starts_at)}–${hhmmLocal(a.ends_at)}</span><div class="who"><b>${esc(a.clients?.name)}</b><div>${esc(svcName(a.service_id))}</div></div>${badge(a.status)}</div>`).join("") || `<p class="small">Sin citas hoy.</p>`}</div>
       <a class="btn ghost sm" href="#agenda" style="margin-top:10px">Abrir agenda</a></div>
     <div class="panel"><h3>Por confirmar</h3><div class="rows">${pend.map((a) => `<div class="rw"><span class="tm">${esc(fmtDate(a.starts_at, { day: "numeric", month: "short" }))} ${hhmmLocal(a.starts_at)}</span><div class="who"><b>${esc(a.clients?.name)}</b><div>${esc(svcName(a.service_id))} · ${esc(a.clients?.phone)}</div></div><div class="acts"><button class="btn xs" data-confirm="${a.id}">Confirmar</button></div></div>`).join("") || `<p class="small">Nada pendiente.</p>`}</div></div>
+    <div class="panel"><h3>Recordatorios para mañana</h3><p class="small">Un toque abre WhatsApp con el mensaje listo. Las clientas sin permiso de recordatorios aparecen marcadas.</p>
+      <div class="rows">${man.map((a) => `<div class="rw"><span class="tm">${hhmmLocal(a.starts_at)}</span><div class="who"><b>${esc(a.clients?.name)}</b> ${badge(a.status)}<div>${esc(svcName(a.service_id))}${a.clients?.consent_reminders ? "" : " · sin permiso de recordatorios"}</div></div><div class="acts"><a class="btn xs" target="_blank" rel="noopener" href="${esc(waMsg("recordatorio", a))}">Recordar</a></div></div>`).join("") || `<p class="small">No hay citas mañana.</p>`}</div></div>
     <div class="panel"><h3>Servicios más solicitados (90 días)</h3>${top.map(([id, n]) => `<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>${esc(svcName(id))}</span><b>${n}</b></div><div style="height:8px;background:var(--pink);border-radius:9px"><div style="height:100%;width:${(n / maxTop) * 100}%;background:var(--gold);border-radius:9px"></div></div></div>`).join("") || `<p class="small">Aún no hay citas completadas.</p>`}</div>
     <div class="panel"><h3>Clientas que requieren mantenimiento</h3><p class="small">Según el intervalo de cada servicio y sin cita próxima. Envía mensaje solo a quien aceptó recordatorios.</p>
       <div class="rows">${maint.map((a) => `<div class="rw"><span class="tm">${esc(fmtDate(a.due.toISOString(), { day: "numeric", month: "short" }))}</span><div class="who"><b>${esc(a.clients?.name)}</b><div>Última: ${esc(svcName(a.service_id))}</div></div><div class="acts">${a.clients?.consent_reminders ? `<a class="btn xs" target="_blank" rel="noopener" href="${esc(waTo(a.clients.phone, `¡Hola, ${a.clients.name.split(" ")[0]}! Ya es momento del mantenimiento de tus uñas. ¿Te apartamos un horario? Reserva aquí: ${siteBase()}reservar.html`))}">WhatsApp</a>` : `<span class="small">Sin consentimiento</span>`}</div></div>`).join("") || `<p class="small">Nadie por ahora.</p>`}</div></div>
     <div class="panel"><h3>Recompensas disponibles</h3><div class="rows">${full.map((c) => `<div class="rw"><span class="tm">10/10</span><div class="who"><b>${esc(c.clients?.name)}</b><div>${esc(c.clients?.phone)}</div></div><div class="acts"><a class="btn xs" href="#fidelidad" data-open-card="${c.client_id}">Abrir</a></div></div>`).join("") || `<p class="small">Ninguna.</p>`}</div></div>`;
   v.onclick = async (e) => {
-    const c = e.target.closest("[data-confirm]"); if (c) { try { await fn("admin-appointment", { auth: true, body: { action: "status", id: c.dataset.confirm, status: "confirmada" } }); toast("Cita confirmada"); resumen(v); } catch (er) { fail(er); } }
+    const c = e.target.closest("[data-confirm]"); if (c) { try { await fn("admin-appointment", { auth: true, body: { action: "status", id: c.dataset.confirm, status: "confirmada" } }); toast("Cita confirmada");
+      const a = pend.find((x) => x.id === c.dataset.confirm); if (a) await notify("confirmada", a); resumen(v); } catch (er) { fail(er); } }
     const o = e.target.closest("[data-open-card]"); if (o) sessionStorage.setItem("openCard", o.dataset.openCard);
   };
 }
@@ -150,7 +182,7 @@ async function agenda(v) {
   const d = agDate, from = dayStart(d), to = dayStart(addDays(d, 1));
   const week = Array.from({ length: 7 }, (_, i) => addDays(isoLocal(), i));
   const [list, blocks, wk] = await Promise.all([
-    SB.from("appointments").select("*, clients(name,phone)").gte("starts_at", from).lt("starts_at", to).order("starts_at").then(must),
+    SB.from("appointments").select("*, clients(name,phone,card_token,consent_reminders)").gte("starts_at", from).lt("starts_at", to).order("starts_at").then(must),
     SB.from("blocks").select("*").lt("starts_at", to).gt("ends_at", from).order("starts_at").then(must),
     SB.from("appointments").select("starts_at").in("status", ["pendiente", "confirmada"]).gte("starts_at", dayStart(week[0])).lt("starts_at", dayStart(addDays(week[6], 1))).then(must),
   ]);
@@ -163,6 +195,7 @@ async function agenda(v) {
     if (a.status === "completada" && !a.paid) out.push(b("pagada", "Marcar pagada"));
     if (a.status !== "completada") out.push(b("mover", "Reprogramar", "ghost"));
     if (a.status === "pendiente" || a.status === "confirmada") out.push(b("cancelar", "Cancelar", "danger"));
+    if (a.status === "confirmada") out.push(b("avisar", "Recordar por WhatsApp", "ghost"));
     if (a.reference_path) out.push(b("foto", "Foto", "ghost"));
     if (a.google_sync_error) out.push(b("resync", "Reintentar Google", "ghost"));
     return out.join("");
@@ -189,10 +222,11 @@ async function agenda(v) {
     const a = list.find((x) => x.id === b.dataset.id); if (!a) return;
     const call = (body) => fn("admin-appointment", { auth: true, body: { id: a.id, ...body } });
     try {
-      if (b.dataset.act === "confirmar") { await call({ action: "status", status: "confirmada" }); toast("Confirmada"); }
-      if (b.dataset.act === "cancelar") { if (!(await sure("Cancelar cita", `Se cancelará la cita de ${a.clients?.name} y se quitará de Google Calendar.`, "Cancelar cita"))) return; await call({ action: "status", status: "cancelada" }); toast("Cita cancelada"); }
+      if (b.dataset.act === "confirmar") { await call({ action: "status", status: "confirmada" }); toast("Confirmada"); await notify("confirmada", a); }
+      if (b.dataset.act === "cancelar") { if (!(await sure("Cancelar cita", `Se cancelará la cita de ${a.clients?.name} y se quitará de Google Calendar.`, "Cancelar cita"))) return; await call({ action: "status", status: "cancelada" }); toast("Cita cancelada"); await notify("cancelada", a); }
       if (b.dataset.act === "noshow") { await call({ action: "status", status: "no_asistio" }); toast("Registrada como inasistencia"); }
       if (b.dataset.act === "pagada") { await call({ action: "paid", paid: true }); toast("Marcada como pagada"); }
+      if (b.dataset.act === "avisar") { await notify("recordatorio", a); return; }
       if (b.dataset.act === "resync") { await call({ action: "resync" }); toast("Sincronización reintentada"); }
       if (b.dataset.act === "foto") { const { data } = await SB.storage.from("references").createSignedUrl(a.reference_path, 300); if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener"); else toast("La clienta no llegó a subir la foto"); return; }
       if (b.dataset.act === "completar") {
@@ -204,10 +238,12 @@ async function agenda(v) {
         await call({ action: "status", status: "completada", paid: r.get("paid") === "on", price_final: r.get("pf") });
         if (r.get("stamp") === "on") {
           if (r.get("paid") !== "on") toast("Completada. El sello solo se agrega a citas pagadas.");
-          else { const { error } = await SB.rpc("stamp_visit", { p_appointment: a.id }); toast(error ? "Completada. Sello: " + error.message : "Completada y sello agregado"); }
+          else { const { data: card, error } = await SB.rpc("stamp_visit", { p_appointment: a.id }); toast(error ? "Completada. Sello: " + error.message : "Completada y sello agregado");
+            if (!error) await notify("gracias", a, { stamps: card?.stamps, link: a.clients?.card_token ? `${siteBase()}fidelidad.html?c=${a.clients.card_token}` : "" }); }
         } else toast("Cita completada");
       }
-      if (b.dataset.act === "mover") { if (!(await reschedule(a))) return; toast("Cita reprogramada"); }
+      if (b.dataset.act === "mover") { const nw = await reschedule(a); if (!nw) return; toast("Cita reprogramada");
+        const { data: upd } = await SB.from("appointments").select("*").eq("id", a.id).single(); await notify("reprogramada", { ...a, ...(upd || {}) }); }
       reload();
     } catch (er) { fail(er); }
   };
