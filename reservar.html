@@ -171,7 +171,7 @@
       const conf = r.status === "confirmada";
       done.innerHTML = `<h3>${conf ? "¡Tu cita está confirmada!" : "¡Recibimos tu reservación!"}</h3>
         <p>${esc(r.service)} · <b>${esc(fmtDate(r.starts_at))}</b> a las <b>${esc(App.hhmmLocal(r.starts_at))}</b> (≈ ${fmtDur(r.duration)}).</p>
-        <p class="small">${conf ? "Te esperamos. Si necesitas cambiarla, escríbenos." : "El horario ya quedó apartado. El salón te confirmará en breve."}
+        <p class="small">${conf ? "Te esperamos. Si necesitas cambiarla, escríbenos." : "El horario ya quedó apartado. Te enviaremos la confirmación por WhatsApp al número que registraste."}
         ${file ? (photoOk ? " Tu foto de referencia se envió." : " No pudimos subir tu foto: envíala por WhatsApp.") : ""}</p>
         ${st.whatsapp ? `<a class="btn ghost sm" href="${esc(wa(`¡Hola! Acabo de reservar ${r.service} el ${fmtDate(r.starts_at)} a las ${App.hhmmLocal(r.starts_at)}. A nombre de ${f.name.value.trim()}.`))}" target="_blank" rel="noopener">Escribir al salón</a>` : ""}`;
       done.classList.add("on"); $("#bk").reset(); chosen = ""; summary(); drawSlots([], ""); done.scrollIntoView({ block: "nearest" });
