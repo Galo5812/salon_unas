@@ -48,7 +48,14 @@ function loginView(msg = "") {
   $("#lg").onsubmit = async (e) => {
     e.preventDefault();
     const { data, error } = await SB.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
-    if (error) { $("#lgErr").textContent = "Correo o contraseña incorrectos."; return; }
+    if (error) {
+      const m = (error.message || "").toLowerCase();
+      $("#lgErr").textContent = m.includes("not confirmed") ? "El correo de este usuario no está confirmado. En Supabase › Authentication › Users confírmalo o vuelve a crearlo con «Auto Confirm User»."
+        : m.includes("invalid login") ? "Correo o contraseña incorrectos."
+        : m.includes("api key") || m.includes("apikey") || m.includes("fetch") ? "No hay conexión con Supabase: revisa supabaseUrl y supabaseAnonKey en assets/config.js."
+        : "No se pudo iniciar sesión: " + error.message;
+      return;
+    }
     enter(data.user);
   };
   $("#forgot").onclick = async () => {
