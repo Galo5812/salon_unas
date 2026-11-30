@@ -201,7 +201,7 @@ async function agenda(v) {
     return out.join("");
   };
   v.innerHTML = `<h2>Agenda</h2>
-    <div class="days">${week.map((x) => `<button type="button" data-day="${x}" aria-pressed="${x === d}">${esc(fmtDate(x, { weekday: "short", day: "numeric" }))}<small>${perDay[x] || 0} citas</small></button>`).join("")}</div>
+    <div class="days">${week.map((x) => `<button type="button" data-day="${x}" aria-pressed="${x === d}">${esc(fmtDate(x, { weekday: "short", day: "numeric" }))}<small>${perDay[x] || 0} ${perDay[x] === 1 ? "cita" : "citas"}</small></button>`).join("")}</div>
     <div class="toolbar"><button class="btn xs ghost" data-nav="-1" aria-label="Día anterior">←</button><input type="date" id="agD" value="${d}" aria-label="Fecha"><button class="btn xs ghost" data-nav="1" aria-label="Día siguiente">→</button>
       <button class="btn xs ghost" data-nav="0">Hoy</button><span style="flex:1"></span><button class="btn sm" id="newA">Nueva cita</button><button class="btn sm ghost" id="newB">Bloquear horario</button></div>
     <div class="panel"><h3>${esc(fmtDate(d))}</h3><div class="rows">${list.map((a) => `<div class="rw"><span class="tm">${hhmmLocal(a.starts_at)}–${hhmmLocal(a.ends_at)}</span>
