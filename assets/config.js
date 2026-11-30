@@ -7,8 +7,8 @@
    La "anon/publishable key" es pública por diseño; NUNCA pongas aquí la service_role.
    ===================================================================== */
 window.SITE = {
-  supabaseUrl: "",        // ej. "https://abcdefgh.supabase.co"
-  supabaseAnonKey: "",    // Supabase > Project Settings > API > anon / publishable key
+  supabaseUrl: "https://auonkzvtiekyjcifzyek.supabase.co/rest/v1/",        // ej. "https://abcdefgh.supabase.co"
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF1b25renZ0aWVreWpjaWZ6eWVrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5ODgzNTQsImV4cCI6MjExMTU2NDM1NH0.nQnmmDj-y3p__hdS1A99qb9yKuWx6nDlTftZcodM0xA",    // Supabase > Project Settings > API > anon / publishable key
 
   local: {
     nombre: "Nombre del Salón",
